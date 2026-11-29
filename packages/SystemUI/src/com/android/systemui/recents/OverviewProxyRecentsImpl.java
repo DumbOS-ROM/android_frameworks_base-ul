@@ -16,11 +16,12 @@
 
 package com.android.systemui.recents;
 
+import android.app.ActivityManager;
 import android.content.Context;
-import android.os.UserHandle;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.RemoteException;
+import android.os.UserHandle;
 import android.util.Log;
 
 import com.android.systemui.dagger.SysUISingleton;
@@ -31,7 +32,8 @@ import com.android.systemui.statusbar.policy.KeyguardStateController;
 import javax.inject.Inject;
 
 /**
- * An implementation of the Recents interface which proxies to the OverviewProxyService.
+ * An implementation of the Recents interface which launches DumbOS RecentsActivity
+ * directly with zero IPC round-trip latency and falls back to OverviewProxyService.
  */
 @SysUISingleton
 public class OverviewProxyRecentsImpl implements RecentsImplementation {
@@ -62,6 +64,9 @@ public class OverviewProxyRecentsImpl implements RecentsImplementation {
 
     @Override
     public void showRecentApps(boolean triggeredFromAltTab) {
+        if (launchDumbOsRecents("com.dumbos.launcher.ACTION_SHOW_RECENTS")) {
+            return;
+        }
         IOverviewProxy overviewProxy = mOverviewProxyService.getProxy();
         if (overviewProxy != null) {
             try {
@@ -69,8 +74,6 @@ public class OverviewProxyRecentsImpl implements RecentsImplementation {
             } catch (RemoteException e) {
                 Log.e(TAG, "Failed to send overview show event to launcher.", e);
             }
-        } else {
-            launchDumbOsRecents("com.dumbos.launcher.ACTION_SHOW_RECENTS");
         }
     }
 
@@ -88,9 +91,11 @@ public class OverviewProxyRecentsImpl implements RecentsImplementation {
 
     @Override
     public void toggleRecentApps() {
-        // If connected to launcher service, let it handle the toggle logic;
-        // otherwise fall back to DumbLauncher's single-process OLED RecentsActivity.
         final Runnable toggleRecents = () -> {
+            if (launchDumbOsRecents("com.dumbos.launcher.ACTION_TOGGLE_RECENTS")) {
+                mOverviewProxyService.notifyToggleRecentApps();
+                return;
+            }
             IOverviewProxy overviewProxy = mOverviewProxyService.getProxy();
             if (overviewProxy != null) {
                 try {
@@ -99,8 +104,6 @@ public class OverviewProxyRecentsImpl implements RecentsImplementation {
                 } catch (RemoteException e) {
                     Log.e(TAG, "Cannot send toggle recents through proxy service.", e);
                 }
-            } else {
-                launchDumbOsRecents("com.dumbos.launcher.ACTION_TOGGLE_RECENTS");
             }
         };
         if (mKeyguardStateController.isShowing()) {
@@ -113,19 +116,26 @@ public class OverviewProxyRecentsImpl implements RecentsImplementation {
         }
     }
 
-    private void launchDumbOsRecents(String action) {
+    private boolean launchDumbOsRecents(String action) {
         if (mContext == null) {
-            return;
+            return false;
         }
         try {
+            try {
+                ActivityManager.resumeAppSwitches();
+            } catch (RemoteException ignored) {
+            }
             Intent intent = new Intent(action);
             intent.setClassName("com.dumbos.launcher", "com.dumbos.launcher.RecentsActivity");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             mContext.startActivityAsUser(intent, UserHandle.CURRENT);
+            return true;
         } catch (Exception e) {
             Log.e(TAG, "Failed to launch DumbOS RecentsActivity.", e);
+            return false;
         }
     }
 }
