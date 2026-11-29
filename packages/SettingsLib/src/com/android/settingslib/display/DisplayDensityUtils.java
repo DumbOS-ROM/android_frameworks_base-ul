@@ -77,7 +77,8 @@ public class DisplayDensityUtils {
     private static final int MIN_DIMENSION_DP = 320;
 
     private static final Predicate<DisplayInfo> INTERNAL_ONLY =
-            (info) -> info.type == Display.TYPE_INTERNAL;
+            (info) -> info.type == Display.TYPE_INTERNAL
+                    || info.displayId == Display.DEFAULT_DISPLAY;
 
     private final Predicate<DisplayInfo> mPredicate;
 
