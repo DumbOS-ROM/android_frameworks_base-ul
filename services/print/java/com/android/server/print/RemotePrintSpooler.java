@@ -505,6 +505,10 @@ final class RemotePrintSpooler {
             throwIfDestroyedLocked();
             mCanUnbind = false;
         }
+        if (mContext.getPackageManager().resolveServiceAsUser(
+                mIntent, 0, mUserHandle.getIdentifier()) == null) {
+            return;
+        }
         try {
             getRemoteInstanceLazy().pruneApprovedPrintServices(servicesToKeep);
         } catch (RemoteException | TimeoutException | InterruptedException e) {
@@ -526,6 +530,10 @@ final class RemotePrintSpooler {
         synchronized (mLock) {
             throwIfDestroyedLocked();
             mCanUnbind = false;
+        }
+        if (mContext.getPackageManager().resolveServiceAsUser(
+                mIntent, 0, mUserHandle.getIdentifier()) == null) {
+            return;
         }
         try {
             getRemoteInstanceLazy().removeObsoletePrintJobs();
