@@ -2179,9 +2179,9 @@ public class WallpaperManager {
      * @hide
      */
     public boolean lockScreenWallpaperExists() {
-        if (sGlobals.mService == null) {
+        if (sGlobals == null || sGlobals.mService == null) {
             Log.w(TAG, "WallpaperService not running");
-            throw new RuntimeException(new DeadSystemException());
+            return false;
         }
         try {
             return sGlobals.mService.lockScreenWallpaperExists();
